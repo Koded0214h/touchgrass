@@ -1,0 +1,128 @@
+@import "tailwindcss";
+
+/* Room for the four worlds side by side; otherwise they stack. */
+@custom-variant panes (@media (min-width: 40rem) and (orientation: landscape));
+
+@theme {
+  --color-forest: #17382b;
+  --color-fern: #1f5335;
+  --color-moss: #3b7440;
+  --color-sprout: #bfdf8f;
+  --color-mint: #dcefd9;
+  --color-cream: #fbfaee;
+  --color-sun: #ffe08a;
+  --font-sans: var(--font-itim), "Comic Neue", system-ui, sans-serif;
+  /* Folded like a leaf: used for anything that speaks. */
+  --radius-leaf: 1.35rem 0.4rem 1.35rem 0.4rem;
+  --spacing-13: 3.25rem;
+}
+
+@layer base {
+  html {
+    background: var(--color-mint);
+    color: var(--color-forest);
+    font-synthesis: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    font-size: 1.0625rem;
+    line-height: 1.45;
+    overflow-x: hidden;
+  }
+  button {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-forest);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px var(--color-cream), 0 0 0 7px var(--color-cream);
+  }
+}
+
+@layer components {
+  .btn-primary,
+  .btn-quiet,
+  .btn-float,
+  .btn-cta,
+  .btn-plain {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+    border-radius: 999px;
+    transition: background-color 0.2s, border-radius 0.35s;
+  }
+  .btn-primary {
+    background: var(--color-fern);
+    color: var(--color-cream);
+  }
+  .btn-primary:hover {
+    background: var(--color-moss);
+  }
+  .btn-quiet:hover {
+    background: color-mix(in oklab, var(--color-sprout) 55%, transparent);
+  }
+  .btn-float {
+    background: var(--color-cream);
+    color: var(--color-forest);
+  }
+  .btn-float:hover {
+    background: var(--color-sprout);
+  }
+  .btn-cta {
+    min-height: 3.75rem;
+    padding-inline: 2rem;
+    font-size: 1.375rem;
+    background: var(--color-sun);
+    color: var(--color-forest);
+    border-radius: 2rem 0.6rem 2rem 0.6rem;
+  }
+  .btn-cta:hover {
+    background: #ffeaae;
+    border-radius: 0.6rem 2rem 0.6rem 2rem;
+  }
+  .btn-plain {
+    min-height: 3rem;
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.3em;
+    text-decoration-color: color-mix(in oklab, currentColor 45%, transparent);
+  }
+  .btn-plain:hover {
+    text-decoration-color: currentColor;
+  }
+
+  .pane {
+    transition: flex-grow 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .pane-art {
+    width: 100%;
+    transform: translateX(-50%);
+  }
+  .pane-line {
+    display: none;
+  }
+  @media (min-width: 40rem) and (orientation: landscape) {
+    /* Wide enough for an opened pane, so opening reveals more instead of zooming. */
+    .pane-art {
+      width: max(100%, 44vw);
+    }
+    .pane:hover,
+    .pane:has(:focus-visible) {
+      flex-grow: 1.7;
+    }
+  }
+  @media (min-width: 60rem) and (min-height: 32rem) and (orientation: landscape) {
+    .pane-line {
+      display: block;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pane,
+  .btn-cta {
+    transition: none;
+  }
+}
