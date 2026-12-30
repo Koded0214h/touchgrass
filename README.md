@@ -2,6 +2,18 @@
 
 **Your AI needs a break. So do you.** Four little worlds to wait in while your tokens reset. [touchgrass.dev](https://touchgrass.dev)
 
+## The arena
+
+`/arena` is the Grass Cup: eight parody AIs, knockout rounds, and you throwing sheep from the sidelines. The countryside hosts the quarter-final, the pixel or storybook world the semi-final, and the dream world the final. It all runs in the browser, and no AI is called.
+
+- `src/arena/fighters.ts`: who they are, how they fight and what they say
+- `src/arena/sim.ts`: the fight itself, seeded and free of drawing
+- `src/arena/cup.ts`: the bracket. Matches you don't play are still fought, without being drawn
+- `src/arena/puppet.ts`, `cast.ts`, `ink.ts`: poses, each fighter's drawing, and the pens they share
+- `src/arena/stage.ts`: camera, effects, speech and sound, on a canvas over the world's own
+
+To add a fighter, add an entry in `fighters.ts` and a drawing in `cast.ts`. The bracket holds eight. `npm test` plays every pairing, about 1,000 fights, and fails if anyone wins less than 40% or more than 60%, so adjust `power` until it passes.
+
 ## Games
 
 Each world has a mini game in `src/games/`, started from the yellow button: Yeet the Agent (`yeet.ts`), Bug Hunt (`bughunt.ts`), Stack Overflow (`stack.ts`) and Rate Limited (`whale.ts`). A game implements `Game` from `types.ts` and is listed in `index.ts`. `SceneHost` runs it in place of the scenery. Best scores are kept in localStorage.

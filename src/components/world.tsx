@@ -249,7 +249,7 @@ function WelcomeBack() {
   );
 }
 
-function Sound() {
+export function Sound() {
   const { sound, volume } = usePrefs();
   return (
     <div className="group flex items-center">
@@ -324,7 +324,7 @@ function useAwake(active: boolean) {
 }
 
 /** Plays the world's sound if it's wanted, and only once the page has been touched. */
-function useAmbience(world: WorldInfo["id"]) {
+export function useAmbience(world: WorldInfo["id"]) {
   const { sound, volume } = usePrefs();
   const level = useRef(volume);
   useEffect(() => {

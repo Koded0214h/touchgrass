@@ -18,6 +18,8 @@ interface Props {
   layered?: boolean;
   /** Pixel art renders at low resolution and must not be smoothed. */
   crisp?: boolean;
+  /** The scene couldn't run here, so nothing that needs it can either. */
+  onFail?: () => void;
   /** The world's mini game. `run` is 0 when nobody is playing, and goes up by one per attempt. */
   game?: { load: () => Promise<GameFactory>; run: number; on: Pick<GameEnv, "best" | "score" | "stat" | "begun" | "over"> };
   children?: React.ReactNode;
@@ -28,7 +30,7 @@ const UI = "a,button,input,label,[data-ui]";
 const STILL_AT = 12;
 
 /** Runs a scene: sizing, the frame loop, pausing, input, adaptive resolution and keyboard access. */
-export function SceneHost({ load, poster, alt, layered, crisp, game, children }: Props) {
+export function SceneHost({ load, poster, alt, layered, crisp, onFail, game, children }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const main = useRef<HTMLCanvasElement>(null);
   const front = useRef<HTMLCanvasElement>(null);
@@ -42,6 +44,7 @@ export function SceneHost({ load, poster, alt, layered, crisp, game, children }:
   const play = useRef<Game | null>(null);
   const made = useRef<Game | null>(null);
   const gameRef = useRef(game);
+  const failRef = useRef(onFail);
   const box = useRef({ w: 0, h: 0, cap: 1 });
   const focused = useRef<{ kind: string; el: HTMLElement } | null>(null);
 
@@ -52,6 +55,7 @@ export function SceneHost({ load, poster, alt, layered, crisp, game, children }:
 
   useEffect(() => {
     gameRef.current = game;
+    failRef.current = onFail;
   });
   const run = game?.run ?? 0;
   const loaded = state === "ready";
@@ -141,6 +145,7 @@ export function SceneHost({ load, poster, alt, layered, crisp, game, children }:
       if (dead) return;
       setState("failed");
       arrive();
+      failRef.current?.();
     };
 
     const loop = (now: number) => {

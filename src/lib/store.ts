@@ -94,6 +94,28 @@ export const best = {
 };
 export const useBest = (id: WorldId) => useSyncExternalStore(bestStore.subscribe, bestStore.get, () => bestStore.initial)[id] ?? 0;
 
+/** Fights and cups won, by fighter. */
+type Count = Partial<Record<string, number>>;
+export interface Tally { wins: Count; cups: Count }
+const blank: Tally = { wins: {}, cups: {} };
+const counts = (v: unknown): Count =>
+  Object.fromEntries(Object.entries(v && typeof v === "object" ? v : {}).filter((e): e is [string, number] => Number.isInteger(e[1]) && e[1] > 0));
+const tallyStore = persisted<Tally>("touchgrass:arena", blank, (raw) => {
+  try {
+    const v = JSON.parse(raw ?? "{}") ?? {};
+    return { wins: counts(v.wins), cups: counts(v.cups) };
+  } catch {
+    return blank;
+  }
+});
+export const tally = {
+  add(what: keyof Tally, id: string) {
+    const v = tallyStore.get();
+    tallyStore.set({ ...v, [what]: { ...v[what], [id]: (v[what][id] ?? 0) + 1 } });
+  },
+};
+export const useTally = () => useSyncExternalStore(tallyStore.subscribe, tallyStore.get, () => tallyStore.initial);
+
 const timerStore = persisted<Timer>("touchgrass:timer", idle, (raw) => settle(parseTimer(raw), Date.now()));
 export const timer = {
   get: timerStore.get,

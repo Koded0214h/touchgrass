@@ -8,7 +8,7 @@ export interface Spot {
   r: number;
 }
 
-export type SoundName = "plop" | "croak" | "rustle" | "chirp" | "chime" | "purr" | "knock" | "whale" | "rain" | "blip" | "boing" | "thud" | "whoosh" | "coin" | "zap" | "fail";
+export type SoundName = "plop" | "croak" | "rustle" | "chirp" | "chime" | "purr" | "knock" | "whale" | "rain" | "blip" | "boing" | "thud" | "whoosh" | "coin" | "zap" | "fail" | "punch" | "smash" | "bell" | "rumble";
 
 export interface SceneEnv {
   /** Main canvas. */

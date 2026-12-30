@@ -28,19 +28,15 @@ export function Landing() {
       </SceneHost>
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-wrap items-end justify-between gap-x-10 sm:flex-nowrap gap-y-4 px-[6vw] pt-14 pb-[max(1.5rem,4vh)] text-cream max-sm:bg-linear-to-t max-sm:from-[#0f2e22] max-sm:from-35% max-sm:to-[#0f2e22]/0">
         <p className="max-w-[27rem] text-lg leading-snug text-pretty max-sm:text-base">
-          Out of tokens? Go outside. Or throw a robot at some sheep. {going ? <Going /> : null}
+          Out of tokens? Send it outside to fight the others. {going ? <Going /> : null}
         </p>
         <div className="flex flex-wrap items-center sm:shrink-0 gap-x-5 gap-y-1 *:pointer-events-auto">
-          <TravelLink href={known ? `/worlds/${known.id}` : "/worlds"} className="btn-cta">
-            Let’s touch grass
+          <TravelLink href="/arena" className="btn-cta">
+            Make your AI fight
           </TravelLink>
-          {known ? (
-            <TravelLink href="/worlds" className="btn-plain">
-              Try another world
-            </TravelLink>
-          ) : (
-            <Anywhere className="btn-plain">Four worlds. Surprise me</Anywhere>
-          )}
+          <TravelLink href={known ? `/worlds/${known.id}` : "/worlds"} className="btn-plain">
+            Just touch grass
+          </TravelLink>
         </div>
       </div>
       <Murmurs />

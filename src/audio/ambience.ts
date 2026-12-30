@@ -325,6 +325,21 @@ class Ambience {
         this.tone(m, "sine", 150, 45, 0.22, 0.45);
         this.hush(500, "lowpass", 0.005, 0.14, 0.25);
         break;
+      case "punch":
+        this.tone(m, "sine", 210, 70, 0.1, 0.42);
+        this.hush(1900, "bandpass", 0.002, 0.07, 0.34);
+        break;
+      case "smash":
+        this.tone(m, "sine", 130, 32, 0.38, 0.6);
+        this.tone(m, "square", 190, 48, 0.12, 0.07);
+        this.hush(900, "lowpass", 0.002, 0.26, 0.5);
+        break;
+      case "bell":
+        for (const i of [0, 1]) for (const f of [880, 1318, 2217]) this.tone(m, "sine", f, f, 0.7, 0.09, 0, i * 0.16);
+        break;
+      case "rumble":
+        for (let i = 0; i < 16; i++) this.tone(m, "sine", 95 + (i % 3) * 14, 42, 0.12, 0.2, 0, i * 0.11);
+        break;
       case "whoosh":
         this.hush(1300, "bandpass", 0.05, 0.38, 0.22);
         this.tone(m, "sine", 240, 700, 0.3, 0.05);
