@@ -1,3 +1,4 @@
+import { type Sky, STARS, behind, darken, place } from "./sky";
 import type { SceneFactory, Spot } from "./types";
 import { type Ctx, between, clamp, layer, lerp, noise, pick, rgb, rng, tinted, wind } from "./util";
 
@@ -9,7 +10,14 @@ const SKY = [
   ["#3b7a94", "#5a9a9c", "#a0bf9a", "#e6d692", "#f9c67c", "#f5a468"],
   ["#3d5f86", "#6a7f97", "#b39b93", "#eab582", "#f59b66", "#e87a5b"],
   ["#36456f", "#5d5c84", "#a0718a", "#dd8478", "#f0855c", "#d9634f"],
+  ["#263060", "#443d70", "#6f4f7c", "#a5627e", "#c7707a", "#c9796c"],
+  ["#1a2350", "#282f62", "#403f73", "#5b4f80", "#785d86", "#8d6b86"],
+  ["#0e1638", "#141f47", "#1c2a57", "#273a69", "#365079", "#4b678c"],
 ];
+/** How dark the land is at each step, and which evening tint it wears. */
+const DARK = [0, 0, 0, 0, 0.3, 0.54, 0.68];
+const TINT = [0, 1, 2, 3, 2, 1, 0];
+const NAVY = "#101b48";
 const LEAF = ["#1d443a", "#2b6643", "#45874a", "#74ad50", "#b3d364"];
 const PINE = ["#1c3f3f", "#25554a", "#357052", "#549059"];
 const CLOUD = ["#c98f8a", "#e9b79c", "#fbe0bb", "#fffbe6"];
@@ -55,7 +63,7 @@ function ball(c: Ctx, cx: number, cy: number, r: number, tones: string[], squash
     }
 }
 
-/** Pixel World: a golden-hour lake drawn on a tiny canvas and scaled up without smoothing. */
+/** Pixel World: a lake drawn on a tiny canvas and scaled up without smoothing. */
 export const createPixel: SceneFactory = (env) => {
   const c = env.canvas.getContext("2d")!;
   const r = rng(8);
@@ -63,7 +71,7 @@ export const createPixel: SceneFactory = (env) => {
   let hz = 0, lake = 0, bank = 0;
   let sky: HTMLCanvasElement, land: HTMLCanvasElement, near: HTMLCanvasElement;
   let up: { cv: HTMLCanvasElement; c: Ctx };
-  let skyStep = -1;
+  let skyKey = "", tint = -1;
   const DUSK = ["", "#ffe9cf", "#fbd0b4", "#d3a9b4"];
   const lit = { land: null as HTMLCanvasElement | null, clouds: [] as HTMLCanvasElement[] };
   const hour = (src: HTMLCanvasElement, step: number) => (step === 0 ? src : tinted(src, DUSK[step]));
@@ -95,18 +103,28 @@ export const createPixel: SceneFactory = (env) => {
     for (let i = 0; i <= n; i++) k.fillRect(Math.round(lerp(x0, x1, i / n)), Math.round(lerp(y0, y1, i / n)), 1, 1);
   }
 
-  function paintSky(step: number) {
-    skyStep = step;
+  const orbR = () => Math.round(clamp(H * 0.062, 10, 17));
+  const path = () => ({ w: W, hz: hz * 0.98, from: 0.06, to: W > H ? 0.6 : 0.85, low: 0.72, high: W > H ? 0.2 : 0.3 });
+  function paintSky(step: number, s: Sky) {
     const { cv, c: k } = layer(W, hz + 8);
     const img = k.createImageData(W, hz + 8);
     const cols = SKY[step].map(rgb);
-    const sx = Math.round(W * 0.34), sy = Math.round(lerp(hz * 0.42, hz * 0.82, step / 3)), sr = Math.round(clamp(H * 0.062, 10, 17));
+    const isMoon = step > 4;
+    const { x: ox, y: oy } = place(isMoon ? s.moon : s.sun, path());
+    const sx = Math.round(ox), sy = Math.round(oy), sr = orbR() - (isMoon ? 2 : 0);
+    const side = s.phase < 0.5 ? 1 : -1, edge = Math.cos(s.phase * Math.PI * 2);
+    const face = (dx: number, dy: number) => {
+      if (!isMoon) return rgb(Math.hypot(dx, dy) < sr - 2 ? "#fffbe0" : "#ffe9a6");
+      if (dx * side < edge * Math.sqrt(Math.max(0, sr * sr - dy * dy))) return rgb("#2b3a68");
+      // A few seas, blocky ones.
+      return rgb([[-4, -3, 3], [3, 2, 3], [-2, 5, 2], [5, -5, 2]].some(([a, b, q]) => Math.hypot(dx - a, dy - b) < q) ? "#d9d6b6" : "#fffbe0");
+    };
     for (let y = 0; y < hz + 8; y++)
       for (let x = 0; x < W; x++) {
         const d = Math.hypot(x - sx, y - sy);
         let v = Math.pow(y / hz, 1.1) * (cols.length - 1);
-        v += Math.max(0, 1 - d / (sr * 4.2)) * 1.5; // warm halo
-        const col = d < sr ? rgb(d < sr - 2 ? "#fffbe0" : "#ffe9a6") : cols[clamp(Math.floor(v + dither(x, y)), 0, cols.length - 1)];
+        v += Math.max(0, 1 - d / (sr * 4.2)) * 1.5; // halo
+        const col = d < sr ? face(x - sx, y - sy) : cols[clamp(Math.floor(v + dither(x, y)), 0, cols.length - 1)];
         const i = (y * W + x) * 4;
         img.data[i] = col[0]; img.data[i + 1] = col[1]; img.data[i + 2] = col[2]; img.data[i + 3] = 255;
       }
@@ -128,7 +146,7 @@ export const createPixel: SceneFactory = (env) => {
     hz = Math.round(H * 0.5);
     lake = Math.round(H * 0.62);
     bank = Math.round(H * 0.855);
-    skyStep = -1;
+    skyKey = "";
     lit.land = null;
     up = layer(W, lake);
 
@@ -328,13 +346,20 @@ export const createPixel: SceneFactory = (env) => {
     box(k, INK, hx - 1, hy - 1, 3, 3);
   }
 
-  function frame(t: number, dt: number, light: number) {
+  function frame(t: number, dt: number, now: Sky) {
     if (!land) return;
-    const step = clamp(Math.round(light * 3), 0, 3);
-    if (step !== skyStep || !lit.land) {
-      paintSky(step);
-      lit.land = hour(land, step);
-      lit.clouds = clouds.map((q) => hour(q.cv, step));
+    const light = now.dusk;
+    const step = now.night > 0 ? 3 + Math.ceil(now.night * 3 - 0.001) : clamp(Math.round(light * 3), 0, 3);
+    const orb = place(step > 4 ? now.moon : now.sun, path());
+    const key = [step, Math.round(orb.x), Math.round(orb.y)].join();
+    if (key !== skyKey) {
+      skyKey = key;
+      paintSky(step, now);
+    }
+    if (tint !== TINT[step] || !lit.land) {
+      tint = TINT[step];
+      lit.land = hour(land, tint);
+      lit.clouds = clouds.map((q) => hour(q.cv, tint));
     }
     const k = up.c;
     act.spin = Math.max(0, act.spin - dt * 0.6);
@@ -344,13 +369,13 @@ export const createPixel: SceneFactory = (env) => {
     act.hen = Math.max(0, act.hen - dt);
 
     // Everything above the waterline is composed first so the lake can mirror it.
-    k.drawImage(sky, 0, 0);
+    k.clearRect(0, 0, W, lake);
     clouds.forEach((cl, i) => {
       cl.x += cl.v * dt;
       if (cl.x > W + 4) cl.x = -cl.cv.width - 4;
       k.drawImage(lit.clouds[i], Math.round(cl.x), cl.y);
     });
-    for (let i = 0; i < 5; i++) {
+    if (step < 5) for (let i = 0; i < 5; i++) {
       const x = ((t * 9 + i * 11) % (W + 120)) - 50;
       k.drawImage(art.birds[Math.floor(t * 4 + i * 0.7) % 2], Math.round(x), Math.round(hz * 0.36 + Math.abs(i - 2) * 5 + Math.sin(t + i) * 2));
     }
@@ -377,45 +402,29 @@ export const createPixel: SceneFactory = (env) => {
     const henX = at.hen[0] + Math.round(Math.sin(t * 0.23) * 5);
     k.drawImage(jump === 0 && Math.sin(t * 1.9) > 0.25 && Math.sin(t * 9) > -0.4 ? art.peck : art.hen, henX, Math.round(at.hen[1] - 6 - jump));
 
+    darken(k, W, lake, DARK[step], NAVY);
+    if (step > 3) {
+      // Lamplight in the cottage window.
+      const [x, y] = at.home;
+      box(k, "#ffe680", x - 12, y - 9, 4, 4);
+      box(k, "#714632", x - 10, y - 9, 1, 4);
+      k.fillStyle = "rgba(255,214,110,.22)";
+      k.fillRect(x - 15, y - 11, 10, 8); k.fillRect(x - 14, y - 12, 8, 10);
+    }
+    behind(k, () => {
+      if (step > 4) for (const [x, y, size, q] of STARS) {
+        const X = Math.round(x * W), Y = Math.round(y * hz);
+        if (Math.sin(t * 1.4 + q * 7) < -0.75 || Math.hypot(X - orb.x, Y - orb.y) < orbR() + 1) continue;
+        k.fillStyle = step === 5 ? "#8f8fb8" : size > 1.1 ? "#fffbe0" : "#a9b9e2";
+        k.fillRect(X, Y, 1, 1);
+        if (size > 1.7) { k.fillStyle = "#6f83b8"; k.fillRect(X - 1, Y, 3, 1); k.fillRect(X, Y - 1, 1, 3); }
+      }
+      k.drawImage(sky, 0, 0);
+    });
+
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.imageSmoothingEnabled = false;
-    c.drawImage(up.cv, 0, 0);
-
-    // The lake: a wobbling mirror, tinted, with glints.
-    box(c, "#5d4a3a", 0, lake, W, 1);
-    const span = H - lake;
-    for (let y = 0; y < span; y++) {
-      const src = lake - 2 - Math.floor(y * 1.25);
-      if (src < 0) break;
-      const amp = 0.6 + y * 0.035;
-      const off = Math.round(Math.sin(y * 0.9 + t * 1.9) * amp + Math.sin(y * 0.37 - t * 1.1) * amp * 0.7);
-      c.drawImage(up.cv, 0, src, W, 1, off, lake + 1 + y, W, 1);
-      if (off > 0) c.drawImage(up.cv, 0, src, off, 1, 0, lake + 1 + y, off, 1);
-      else if (off < 0) c.drawImage(up.cv, W + off, src, -off, 1, W + off, lake + 1 + y, -off, 1);
-    }
-    c.fillStyle = light > 0.6 ? "rgba(52,72,120,.42)" : "rgba(38,112,132,.42)";
-    c.fillRect(0, lake + 1, W, span);
-    for (let i = 0; i < W * 0.45; i++) {
-      const yy = lake + 3 + Math.floor(((i * 37) % 100) / 100 * (bank - lake));
-      const on = Math.sin(t * 1.3 + i * 1.7);
-      if (on < 0.35) continue;
-      const len = Math.round((on - 0.2) * (3 + (yy - lake) * 0.12));
-      c.fillStyle = i % 5 === 0 ? "#fff6dc" : "#a9dccb";
-      c.fillRect(Math.round((i * 53.7 + t * 1.5) % W), yy, len, 1);
-    }
-    rings = rings.filter((q) => (q.age += dt) < 2);
-    for (const q of rings)
-      for (let n = 0; n < 2; n++) {
-        const a = q.age - n * 0.35;
-        if (a < 0) continue;
-        const rx = Math.round(2 + a * 11), ry = Math.max(1, Math.round(rx * 0.3));
-        c.fillStyle = a < 1 ? "#fff6dc" : "#a9dccb";
-        for (let e = 0; e < 40; e++) {
-          const th = (e / 40) * Math.PI * 2;
-          if (a > 1 && e % 2) continue;
-          c.fillRect(Math.round(q.x + Math.cos(th) * rx), Math.round(q.y + Math.sin(th) * ry), 1, 1);
-        }
-      }
+    c.clearRect(0, 0, W, H);
 
     // Lily pads and frog.
     const [fx, fy] = at.frog;
@@ -494,6 +503,9 @@ export const createPixel: SceneFactory = (env) => {
     }
     while (bi < blooms.length) flower(blooms[bi++], t, dt);
 
+    darken(c, W, H, DARK[step], NAVY);
+    behind(c, () => drawLake(t, dt, step, orb.x));
+
     if (light > 0.35)
       for (const f of flies) {
         const on = Math.sin(t * 1.4 + f.k) * smoothstep(light);
@@ -502,12 +514,58 @@ export const createPixel: SceneFactory = (env) => {
         box(c, "#fff3a0", x, y, 1, 1);
         if (on > 0.6) { c.fillStyle = "rgba(255,230,120,.35)"; c.fillRect(x - 1, y, 3, 1); c.fillRect(x, y - 1, 1, 3); }
       }
-    if (step > 0) {
+    if (tint > 0) {
       c.globalCompositeOperation = "multiply";
-      c.fillStyle = DUSK[step];
+      c.fillStyle = DUSK[tint];
       c.fillRect(0, lake + 1, W, H - lake);
       c.globalCompositeOperation = "source-over";
     }
+  }
+  /** A wobbling mirror, tinted, with glints. Slipped in behind the ducks, so front to back. */
+  function drawLake(t: number, dt: number, step: number, orbX: number) {
+    const late = step > 4;
+    const [pale, glint] = late ? ["#e8eeff", "#6f88c4"] : ["#fff6dc", "#a9dccb"];
+    const span = H - lake;
+    rings = rings.filter((q) => (q.age += dt) < 2);
+    for (const q of rings)
+      for (let n = 0; n < 2; n++) {
+        const a = q.age - n * 0.35;
+        if (a < 0) continue;
+        const rx = Math.round(2 + a * 11), ry = Math.max(1, Math.round(rx * 0.3));
+        c.fillStyle = a < 1 ? pale : glint;
+        for (let e = 0; e < 40; e++) {
+          const th = (e / 40) * Math.PI * 2;
+          if (a > 1 && e % 2) continue;
+          c.fillRect(Math.round(q.x + Math.cos(th) * rx), Math.round(q.y + Math.sin(th) * ry), 1, 1);
+        }
+      }
+    // The moon lays a path across the water.
+    if (late) for (let y = 2; y < bank - lake; y += 2) {
+      const wide = 2 + y * 0.22 + Math.sin(t * 2.1 + y * 1.3) * 2.5;
+      c.fillStyle = y % 6 ? "#b9c8f0" : "#fffbe0";
+      c.fillRect(Math.round(orbX - wide + Math.sin(t * 1.3 + y) * 2), lake + 1 + y, Math.round(wide * 2 * Math.abs(Math.sin(y * 2.4 + t * 0.9))), 1);
+    }
+    for (let i = 0; i < W * 0.45; i++) {
+      const yy = lake + 3 + Math.floor(((i * 37) % 100) / 100 * (bank - lake));
+      const on = Math.sin(t * 1.3 + i * 1.7);
+      if (on < (late ? 0.6 : 0.35)) continue;
+      const len = Math.round((on - 0.2) * (3 + (yy - lake) * 0.12));
+      c.fillStyle = i % 5 === 0 ? pale : glint;
+      c.fillRect(Math.round((i * 53.7 + t * 1.5) % W), yy, len, 1);
+    }
+    c.fillStyle = late ? "rgba(24,40,92,.34)" : step > 1 ? "rgba(52,72,120,.42)" : "rgba(38,112,132,.42)";
+    c.fillRect(0, lake + 1, W, span);
+    for (let y = 0; y < span; y++) {
+      const src = lake - 2 - Math.floor(y * 1.25);
+      if (src < 0) break;
+      const amp = 0.6 + y * 0.035;
+      const off = Math.round(Math.sin(y * 0.9 + t * 1.9) * amp + Math.sin(y * 0.37 - t * 1.1) * amp * 0.7);
+      c.drawImage(up.cv, 0, src, W, 1, off, lake + 1 + y, W, 1);
+      if (off > 0) c.drawImage(up.cv, 0, src, off, 1, 0, lake + 1 + y, off, 1);
+      else if (off < 0) c.drawImage(up.cv, W + off, src, -off, 1, W + off, lake + 1 + y, -off, 1);
+    }
+    box(c, late ? "#1d2440" : "#5d4a3a", 0, lake, W, 1);
+    c.drawImage(up.cv, 0, 0);
   }
   const smoothstep = (l: number) => clamp((l - 0.35) * 3);
 

@@ -1,9 +1,12 @@
+import type { Sky } from "@/scenes/sky";
 import type { Scene, SoundName } from "@/scenes/types";
 
 export interface GameEnv {
   canvas: HTMLCanvasElement;
   /** The world the game is played in, for games that use it as a backdrop. */
   scene: Scene;
+  /** What's overhead right now. */
+  sky(): Sky;
   best(): number;
   score(n: number): void;
   /** Short status next to the score: lives, tokens. */

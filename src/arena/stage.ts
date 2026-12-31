@@ -1,6 +1,7 @@
 import type { GameFactory } from "@/games/types";
 import { TAU, between, clamp, disc, fade, lerp, pick, rng } from "@/scenes/util";
 import type { WorldId } from "@/content/worlds";
+import { darken } from "@/scenes/sky";
 import type { FighterId } from "./fighters";
 import { spark } from "./cast";
 import { Puppet } from "./puppet";
@@ -223,13 +224,14 @@ export const createStage = (bout: Bout): GameFactory => (env) => {
     bout.tick(sim);
     camera(t, real);
 
-    env.scene.frame(t, real, clamp(sim.on ? sim.t / 55 : 0));
+    env.scene.frame(t, real, env.sky());
     // Everything is painted as if the camera were at rest. Moving the finished canvas is free.
     env.canvas.style.transform = view.style.transform = `translate(${cam.tx}px, ${cam.ty}px) scale(${cam.z})`;
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.clearRect(0, 0, view.width, view.height);
     c.setTransform(dpr * u, 0, 0, dpr * u, X(0) * dpr, gy * dpr);
     ground();
+    darken(c, sim.half + 400, 700, env.sky().night * 0.5);
 
     for (const b of sim.f) {
       const k = clamp(1 - b.y / 900, 0.3);

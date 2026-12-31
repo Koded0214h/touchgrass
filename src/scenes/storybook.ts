@@ -1,7 +1,8 @@
 import { Grass } from "./grass";
 import { Butterfly } from "./paint";
+import { type Sky, STARS, behind, crescent, darken, fireflies, hue, moonPhase, place, skyNow } from "./sky";
 import type { SceneFactory, Spot } from "./types";
-import { type Ctx, type Rng, TAU, between, clamp, disc, fade, glow, layer, lerp, mix, noise, rng, vgrad, wind } from "./util";
+import { type Ctx, type Rng, TAU, between, clamp, disc, fade, glow, layer, lerp, noise, rng, vgrad, wind } from "./util";
 
 export const INK = "#2c4038";
 export type P = [number, number];
@@ -182,6 +183,29 @@ export function sunFace(p: Pen, awake: boolean) {
   p.ink([[-14, 12], [-6, 20], [6, 20], [14, 12]], false, 2.4);
 }
 
+/** Asleep on the job, in tonight's phase. */
+export function moonFace(p: Pen, awake: boolean, phase: number) {
+  p.oval(0, 0, 50, 50, "#5f6a96", { crayon: fade("#8c96bd", 0.4), lw: 2.4 });
+  p.shape(crescent(49, phase), "#fbeebc", { crayon: fade("#ffffff", 0.5), lw: 1.6, miss: 0 });
+  for (const x of [-17, 17]) {
+    if (awake) p.dot(x, -8, 4, 5.4);
+    else p.ink([[x - 8, -8], [x, -3], [x + 8, -8]], false, 2.4);
+    p.dot(x * 1.6, 9, 7, 4.5, fade("#e68a62", 0.45));
+  }
+  if (awake) p.ink([[-12, 12], [-5, 19], [5, 19], [12, 12]], false, 2.4);
+  else p.oval(0, 16, 4.5, 5, "#8a5a5a", { lw: 1.8 });
+}
+export function starCel(p: Pen) {
+  const pts: P[] = Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * TAU, q = i % 2 ? 6 : 14; return [Math.sin(a) * q, -Math.cos(a) * q]; });
+  p.c.lineJoin = "round";
+  p.c.beginPath();
+  for (const [x, y] of pts) p.c.lineTo(x + (p.r() - 0.5) * 1.6, y + (p.r() - 0.5) * 1.6);
+  p.c.closePath();
+  p.c.fillStyle = "#fdf0b8"; p.c.fill();
+  p.c.strokeStyle = INK; p.c.lineWidth = 1.8; p.c.stroke();
+}
+export const STORY_SKY: [string, string, string][] = [["#b9dccb", "#c7a9b4", "#232c5c"], ["#e2edc6", "#f2c79c", "#3d4a80"], ["#f7efbd", "#fbd98f", "#7d80ad"]];
+
 export function cloudCel(p: Pen, face: boolean) {
   const pts: P[] = [[-80, 0], [-96, -18], [-82, -38], [-60, -36], [-52, -62], [-22, -74], [6, -58], [26, -72], [54, -60], [62, -38], [88, -36], [98, -16], [82, 0], [40, 5], [0, 2], [-40, 6]];
   p.shape(pts, face ? "#b9cdd2" : "#fffbea", { crayon: fade(face ? "#eef6f2" : "#dfe8d4", 0.5), lw: 1.9 });
@@ -231,7 +255,7 @@ export const createStorybook: SceneFactory = (env) => {
   let w = 0, h = 0, dpr = 1, u = 1, wide = true;
   let land: HTMLCanvasElement;
   let sky: HTMLCanvasElement;
-  let skyAt = -1;
+  let skyIn = [-1, -1];
   let paper: HTMLCanvasElement;
   /** Press paper grain into a finished drawing, once, so frames don't have to. */
   function press(k: Ctx) {
@@ -258,7 +282,7 @@ export const createStorybook: SceneFactory = (env) => {
   let drops: { x: number; y: number; v: number }[] = [];
   let smoke: { x: number; y: number; age: number }[] = [];
   let flies: Butterfly[] = [];
-  let last = 0;
+  let last = 0, dark = skyNow().night > 0.5;
   const foxAt = { x: 0, y: 0, s: 1, look: 0 };
   const snailAt = { x: 0, hide: 0 };
   const hog = { x: 0, y: 0, up: 0, peek: 0 };
@@ -308,7 +332,7 @@ export const createStorybook: SceneFactory = (env) => {
     grain.c.putImageData(g, 0, 0);
     paper = grain.cv;
 
-    const m = u;
+    const m = u, phase = clamp(moonPhase(new Date()), 0.1, 0.9); // thinner than this, the pen fills it in
     cel = {
       fox: make(220, 190, 112, 182, m, 1, (p) => fox(p, false)),
       foxLook: make(220, 190, 112, 182, m, 1, (p) => fox(p, true)),
@@ -318,6 +342,9 @@ export const createStorybook: SceneFactory = (env) => {
       sunUp: make(124, 124, 62, 62, m, 6, (p) => sunFace(p, true)),
       cloud: make(212, 96, 106, 84, m, 7, (p) => cloudCel(p, false)),
       rain: make(212, 96, 106, 84, m, 8, (p) => cloudCel(p, true)),
+      moon: make(124, 124, 62, 62, m, 16, (p) => moonFace(p, false, phase)),
+      moonUp: make(124, 124, 62, 62, m, 16, (p) => moonFace(p, true, phase)),
+      star: make(36, 36, 18, 18, m, 17, starCel),
       ray: make(24, 40, 12, 38, m, 9, (p) => p.shape([[-8, 0], [0, -32], [8, 0]], "#f0b552", { lw: 1.8 })),
       tree0: make(110, 144, 55, 138, m, 10, (p) => puffTree(p, "#7fae78", false)),
       tree1: make(70, 184, 35, 178, m, 11, (p) => puffTree(p, "#5f9474", true)),
@@ -401,7 +428,7 @@ export const createStorybook: SceneFactory = (env) => {
     k.restore();
     press(k);
     land = l.cv;
-    skyAt = -1;
+    skyIn = [-1, -1];
 
     const row = (fn: (x: number) => number, xs: [number, number, string][]) => xs.map(([x, q, id]) => ({ x: x * w, y: fn(x * w) + 5, s: q, k: s() * 9, cel: id }));
     trees = [
@@ -447,31 +474,13 @@ export const createStorybook: SceneFactory = (env) => {
     c.strokeStyle = "#6fa56a"; c.lineWidth = 2.4 * u; c.stroke();
   }
 
-  function frame(t: number, dt: number, light: number) {
+  function frame(t: number, dt: number, now: Sky) {
     if (!land) return;
     last = t;
+    dark = now.night > 0.5;
+    const light = now.warm;
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (Math.abs(light - skyAt) > 0.015) {
-      skyAt = light;
-      const q = layer(w, h * 0.72, dpr);
-      q.c.fillStyle = vgrad(q.c, 0, h * 0.62, [[0, mix("#b9dccb", "#c7a9b4", light)], [0.6, mix("#e2edc6", "#f2c79c", light)], [1, mix("#f7efbd", "#fbd98f", light)]]);
-      q.c.fillRect(0, 0, w, h);
-      press(q.c);
-      sky = q.cv;
-    }
-    c.drawImage(sky, 0, 0, w, h * 0.72);
-
-    // Sun, with rays that turn like a slow clock.
-    sun.wake = Math.max(0, sun.wake - dt);
-    sun.spin += dt * (0.05 + (sun.wake > 0 ? 1.4 * Math.min(1, sun.wake) : 0));
-    const sy = sun.y + light * h * 0.16;
-    glow(c, sun.x, sy, 210 * u, "#fff4bf", 0.75);
-    for (let i = 0; i < 12; i++) {
-      const a = sun.spin + (i / 12) * TAU;
-      const d = (66 + Math.sin(t * 1.6 + i * 2) * 3) * u * sun.s;
-      put("ray", sun.x + Math.sin(a) * d, sy - Math.cos(a) * d, { rot: a, s: sun.s * (i % 2 ? 0.72 : 1), k: i });
-    }
-    put(sun.wake > 0 ? "sunUp" : "sun", sun.x, sy, { s: sun.s, rot: Math.sin(t * 0.5) * 0.05 });
+    c.clearRect(0, 0, w, h);
 
     for (const q of clouds) {
       q.x += q.v * dt;
@@ -479,7 +488,7 @@ export const createStorybook: SceneFactory = (env) => {
       put("cloud", q.x, q.y + Math.sin(t * 0.4 + q.v) * 4, { s: q.s, k: q.v });
     }
     c.strokeStyle = INK; c.lineWidth = 1.8;
-    for (let i = 0; i < 3; i++) {
+    if (!dark) for (let i = 0; i < 3; i++) {
       const x = ((t * 18 + i * 46) % (w + 300)) - 100, y = h * 0.3 + i * 13 + Math.sin(t + i) * 5, f = Math.sin(t * 6 + i) * 5;
       c.beginPath(); c.moveTo(x - 9, y - f); c.quadraticCurveTo(x - 4, y - 5, x, y); c.quadraticCurveTo(x + 4, y - 5, x + 9, y - f); c.stroke();
     }
@@ -530,8 +539,6 @@ export const createStorybook: SceneFactory = (env) => {
     }
     houses.forEach((q, i) => {
       put(q.open > 0 ? `${q.cel}o` : q.cel, q.x, q.y, { s: q.s, k: i, rot: q.open > 0 ? Math.sin(q.open * 18) * 0.012 : 0 });
-      const lit = Math.max(light, q.open > 0 ? 0.6 : 0);
-      if (lit > 0.1) glow(c, q.x, q.y - 69 * u * q.s, 46 * u * q.s, "#ffe48a", lit * 0.9);
     });
 
     if (rain.on > 0 && dt > 0)
@@ -576,7 +583,7 @@ export const createStorybook: SceneFactory = (env) => {
     const want = hog.up > 0 ? 1.15 : 0.62 + Math.sin(t * 0.7) * 0.07;
     hog.peek += (want - hog.peek) * Math.min(1, dt * 8 || 1);
     put("hog", hog.x, hog.y + (1 - hog.peek) * 50 * u, { rot: Math.sin(t * 2) * 0.03 });
-    for (const b of flies) { b.update(t, dt); b.draw(c, t, "#fdf6e3"); }
+    if (!dark) for (const b of flies) { b.update(t, dt); b.draw(c, t, "#fdf6e3"); }
     for (const f of flowers) {
       f.pop = Math.max(0, f.pop - dt);
       const q = head(f, t);
@@ -585,12 +592,54 @@ export const createStorybook: SceneFactory = (env) => {
     }
     grass.draw(c, 1, fade(INK, 0.6));
 
+    darken(c, w, h, now.night * 0.56, "#1b2456");
+    for (const q of houses) {
+      const lit = Math.max(now.dusk, q.open > 0 ? 0.6 : 0);
+      if (lit > 0.1) glow(c, q.x, q.y - 69 * u * q.s, lerp(46, 70, now.night) * u * q.s, "#ffe48a", lit * 0.9);
+    }
+    fireflies(c, w, h * 0.7, h * 0.94, t, now.night, u);
+    behind(c, () => overhead(t, dt, now));
     if (light > 0.02) {
       c.globalCompositeOperation = "multiply";
       c.fillStyle = fade("#f0b98a", 0.42 * light);
       c.fillRect(0, 0, w, h);
       c.globalCompositeOperation = "source-over";
     }
+  }
+  function overhead(t: number, dt: number, now: Sky) {
+    sun.wake = Math.max(0, sun.wake - dt);
+    sun.spin += dt * (0.05 + (sun.wake > 0 ? 1.4 * Math.min(1, sun.wake) : 0));
+    const path = { w, hz: h * 0.54, from: wide ? 0.06 : 0.1, to: wide ? 0.5 : 0.62, low: 0.96, high: 0.36 };
+    const up = sun.wake > 0 ? "Up" : "";
+    const moon = place(now.moon, path), day = place(now.sun, path);
+    Object.assign(sun, dark ? moon : day);
+    if (now.night > 0) {
+      c.globalAlpha = Math.min(1, now.night * 3);
+      put(`moon${up}`, moon.x, moon.y, { s: sun.s, rot: Math.sin(t * 0.5) * 0.05 + (sun.wake > 0 ? Math.sin(t * 9) * 0.06 : 0) });
+      c.globalAlpha = 1;
+      glow(c, moon.x, moon.y, 230 * u, "#fff4cf", 0.42 * now.night);
+      for (const [x, y, size, k] of STARS.slice(0, 46))
+        put("star", x * w, y * h * 0.52, { s: now.night * (0.3 + size * 0.24) * (1 + Math.sin(t * 1.5 + k * 5) * 0.12), rot: k + Math.sin(t * 0.4 + k) * 0.2, k });
+    }
+    if (now.sun.up > -0.35) {
+      put(`sun${up}`, day.x, day.y, { s: sun.s, rot: Math.sin(t * 0.5) * 0.05 });
+      // Rays that turn like a slow clock.
+      for (let i = 0; i < 12; i++) {
+        const a = sun.spin + (i / 12) * TAU;
+        const d = (66 + Math.sin(t * 1.6 + i * 2) * 3) * u * sun.s;
+        put("ray", day.x + Math.sin(a) * d, day.y - Math.cos(a) * d, { rot: a, s: sun.s * (i % 2 ? 0.72 : 1), k: i });
+      }
+      glow(c, day.x, day.y, 210 * u, "#fff4bf", 0.75);
+    }
+    if (Math.abs(now.dusk - skyIn[0]) + Math.abs(now.night - skyIn[1]) > 0.015) {
+      skyIn = [now.dusk, now.night];
+      const q = layer(w, h * 0.72, dpr);
+      q.c.fillStyle = vgrad(q.c, 0, h * 0.62, STORY_SKY.map(([a, b, d], i) => [[0, 0.6, 1][i], hue(a, b, d, now)]));
+      q.c.fillRect(0, 0, w, h);
+      press(q.c);
+      sky = q.cv;
+    }
+    c.drawImage(sky, 0, 0, w, h * 0.72);
   }
   const snailY = () => Math.max(nearY(snailAt.x) + 8 * u, h * (wide ? 0.845 : 0.83));
 
@@ -599,14 +648,14 @@ export const createStorybook: SceneFactory = (env) => {
     frame,
     pointer(p) {
       grass?.pointer(p);
-      if (p) for (const b of flies) if (Math.hypot(b.x - p.x, b.y - p.y) < 50 && b.flee(p.x, p.y)) env.discover("butterfly", b.x, b.y);
+      if (p && !dark) for (const b of flies) if (Math.hypot(b.x - p.x, b.y - p.y) < 50 && b.flee(p.x, p.y)) env.discover("butterfly", b.x, b.y);
     },
     spots(): Spot[] {
       return [
         { id: "fox", label: "Interrupt the fox", x: foxAt.x, y: foxAt.y - 88 * u, r: 78 * u },
         ...houses.map((q, i) => ({ id: `house-${i}`, label: "Knock on a mushroom", x: q.x, y: q.y - 80 * u * q.s, r: 74 * u * q.s })),
         { id: "snail", label: "Greet the snail", x: snailAt.x, y: snailY() - 34 * u, r: Math.max(26, 46 * u) },
-        { id: "sun", label: "Wake the sun", x: sun.x, y: sun.y, r: 74 * u },
+        { id: dark ? "moon" : "sun", label: dark ? "Wake the moon" : "Wake the sun", x: sun.x, y: sun.y, r: 74 * u },
         { id: "raincloud", label: "Squeeze the rain cloud", x: rain.x, y: rain.y - 30 * u, r: 84 * u },
         { id: "hedgehog", label: "Look in the grass", x: hog.x, y: hog.y - 26 * u, r: Math.max(28, 44 * u) },
         ...flowers.map((f, i) => ({ id: `flower-${i}`, label: "Touch a flower", ...head(f, last), r: Math.max(22, 26 * u) })),
@@ -617,7 +666,7 @@ export const createStorybook: SceneFactory = (env) => {
       if (kind === "fox") { foxAt.look = 3; env.sound("rustle"); }
       if (kind === "house") { houses[+n].open = 3.4; env.sound("knock"); }
       if (kind === "snail") { snailAt.hide = 2.4; env.sound("blip"); }
-      if (kind === "sun") { sun.wake = 3.5; env.sound("chime"); }
+      if (kind === "sun" || kind === "moon") { sun.wake = 3.5; env.sound("chime"); }
       if (kind === "raincloud") { rain.on = 6; env.sound("rain"); }
       if (kind === "hedgehog") { hog.up = 3; env.sound("chirp"); }
       if (kind === "flower") { flowers[+n].pop = 1; env.sound("chime"); }

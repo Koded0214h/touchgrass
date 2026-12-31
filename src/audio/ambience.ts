@@ -1,4 +1,5 @@
 import type { WorldId } from "@/content/worlds";
+import { skyNow } from "@/scenes/sky";
 import type { SoundName } from "@/scenes/types";
 
 /**
@@ -11,6 +12,11 @@ const MIXES: Record<WorldId, Mix> = {
   pixel: { wind: 0.2, stream: 0.3, crickets: 0.5, birds: 0.25, chip: 0.5 },
   storybook: { wind: 0.25, leaves: 0.4, birds: 0.5, musicbox: 0.6 },
   dream: { wind: 0.6, pad: 0.8, musicbox: 0.16 },
+};
+/** After dark the birds hand over to the crickets. */
+const mixFor = (world: WorldId): Mix => {
+  const { birds, ...mix } = MIXES[world];
+  return birds && skyNow().night > 0.5 ? { ...mix, crickets: Math.max(mix.crickets ?? 0, birds) } : MIXES[world];
 };
 const PENTA = [0, 2, 4, 7, 9];
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
@@ -38,7 +44,7 @@ class Ambience {
     if (this.world !== world || !this.bed) {
       this.bed?.stop();
       this.world = world;
-      this.bed = this.build(MIXES[world]);
+      this.bed = this.build(mixFor(world));
     }
   }
 

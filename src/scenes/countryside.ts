@@ -1,10 +1,12 @@
 import { Grass } from "./grass";
 import { Butterfly, bird, clump, cumulus, strokes, treeline } from "./paint";
+import { type Sky, behind, darken, fireflies, heavens } from "./sky";
 import type { SceneFactory, Spot } from "./types";
-import { type Ctx, Ripples, TAU, between, clamp, disc, fade, glow, layer, lerp, mix, noise, pick, rng, tinted, vgrad, wind } from "./util";
+import { type Ctx, Ripples, TAU, between, clamp, disc, fade, glow, layer, lerp, noise, pick, rng, tinted, vgrad, wind } from "./util";
 
 const LEAF = ["#1f5230", "#2c6b36", "#3f8740", "#5fa548", "#8cc457", "#bddf73"];
 const WARM = "#ffcfa8";
+const SKY: [string, string, string][] = [["#2f86cf", "#5b8cc4", "#0a1233"], ["#6bb6e6", "#e9c3b4", "#1a2b5e"], ["#d5f0f1", "#ffdf9c", "#47609c"]];
 const FOREST = ["#1f5a40", "#2b6d47", "#3d8450", "#589b57", "#7fb765"];
 
 /** Painted countryside: a summer afternoon, a big tree, and somebody already asleep under it. */
@@ -22,7 +24,7 @@ export const createCountryside: SceneFactory = (env) => {
   let fall: { x: number; y: number; ph: number; s: number; col: string }[] = [];
   let flies: Butterfly[] = [];
   let mouse: { x: number; y: number } | null = null;
-  let last = 0;
+  let last = 0, dark = false;
   const water = new Ripples();
   const tree = { x: 0, y: 0, s: 1 };
   const sleeper = { wake: 0 };
@@ -415,25 +417,22 @@ export const createCountryside: SceneFactory = (env) => {
     c.restore();
   }
 
-  function frame(t: number, dt: number, light: number) {
+  function frame(t: number, dt: number, sky: Sky) {
     if (!grass) return;
     last = t;
+    dark = sky.night > 0.5;
+    const light = sky.warm;
     const px = mouse ? mouse.x / w - 0.5 : 0;
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    c.fillStyle = vgrad(c, 0, hz(), [
-      [0, mix("#2f86cf", "#5b8cc4", light)], [0.5, mix("#6bb6e6", "#e9c3b4", light)], [1, mix("#d5f0f1", "#ffdf9c", light)],
-    ]);
-    c.fillRect(0, 0, w, h);
-    const sx = w * 0.2, sy = lerp(h * 0.1, hz() - h * 0.12, light);
-    glow(c, sx, sy, h * 0.42, "#fff6cf", 0.55 + light * 0.25);
-    c.fillStyle = "#fffdf0";
-    disc(c, sx, sy, h * 0.032);
+    c.clearRect(0, 0, w, h);
     // Cloud, then the same cloud in evening light fading in over it.
     const cloud = (cool: HTMLCanvasElement, warm: HTMLCanvasElement, x: number, y: number, cw: number, ch: number) => {
+      // Thinner after dark, so the moon gets a look in.
+      const thick = cool === bank ? 1 : 1 - sky.night * 0.55;
+      c.globalAlpha = thick;
       c.drawImage(cool, x, y, cw, ch);
-      if (light < 0.02) return;
-      c.globalAlpha = light;
-      c.drawImage(warm, x, y, cw, ch);
+      c.globalAlpha = light * thick;
+      if (light > 0.02) c.drawImage(warm, x, y, cw, ch);
       c.globalAlpha = 1;
     };
     cloud(bank, warmBank, -px * 10 + Math.sin(t * 0.02) * 8, 0, w, h);
@@ -443,7 +442,7 @@ export const createCountryside: SceneFactory = (env) => {
       cloud(cl.cv, cl.warm, cl.x - px * cl.v * 2.4, cl.y, cl.w, cl.h);
     }
     c.strokeStyle = "#f7fbff"; c.lineWidth = 2 * u; c.lineCap = "round";
-    for (let i = 0; i < 6; i++) {
+    if (!dark) for (let i = 0; i < 6; i++) {
       const x = w + 200 - ((t * 22 + i * 31) % (w + 700));
       bird(c, x, h * 0.34 + Math.abs(i - 2) * 11 + Math.sin(t * 0.6 + i) * 7, 9 * u, Math.sin(t * 6 + i));
     }
@@ -462,7 +461,7 @@ export const createCountryside: SceneFactory = (env) => {
       c.save();
       c.translate(cx, cy);
       c.scale(1, 0.17);
-      glow(c, 0, 0, w * 0.26, "#1c5a4a", 0.4);
+      glow(c, 0, 0, w * 0.26, "#1c5a4a", 0.4 * (1 - sky.night));
       c.restore();
     }
     c.restore();
@@ -539,10 +538,22 @@ export const createCountryside: SceneFactory = (env) => {
       c.fillStyle = f.col === "#ffd84f" ? "#c9822b" : "#ffc93c";
       disc(c, x, y, q * 0.4);
     }
-    for (const b of flies) { b.update(t, dt); b.draw(c, t); }
+    if (!dark) for (const b of flies) { b.update(t, dt); b.draw(c, t); }
     grass.draw(c, 1);
     grass.draw(c, 2);
 
+    darken(c, w, h, sky.night * 0.7);
+    behind(c, () => heavens(c, sky, t, { w, hz: hz(), r: h * 0.032, from: 0.04, to: wide ? 0.46 : 0.9, low: 0.8, high: wide ? 0.17 : 0.24, tones: SKY }));
+    if (sky.night > 0) {
+      // Somebody's home.
+      const hx = w * (wide ? 0.47 : 0.6), hy = midY(hx) + h * 0.012, hs = 34 * u;
+      for (const q of [-0.27, 0.48]) {
+        c.fillStyle = fade("#ffdf7e", sky.night);
+        c.fillRect(hx + (q - 0.13) * hs, hy - hs * 0.45, hs * 0.26, hs * 0.24);
+        glow(c, hx + q * hs, hy - hs * 0.33, hs * 1.5, "#ffc95c", sky.night * 0.5);
+      }
+      fireflies(c, w, h * 0.66, h * 0.95, t, sky.night, u);
+    }
     if (light > 0.01) {
       c.globalCompositeOperation = "soft-light";
       c.fillStyle = vgrad(c, 0, h, [[0, fade("#ff9d4d", 0.5 * light)], [0.6, fade("#ffb84d", 0.75 * light)], [1, fade("#7a3f5c", 0.6 * light)]]);
@@ -561,7 +572,7 @@ export const createCountryside: SceneFactory = (env) => {
     pointer(p) {
       mouse = p;
       grass?.pointer(p);
-      if (p) for (const b of flies) if (Math.hypot(b.x - p.x, b.y - p.y) < 50 && b.flee(p.x, p.y)) env.discover("butterfly", b.x, b.y);
+      if (p && !dark) for (const b of flies) if (Math.hypot(b.x - p.x, b.y - p.y) < 50 && b.flee(p.x, p.y)) env.discover("butterfly", b.x, b.y);
     },
     spots(): Spot[] {
       const k = rock();

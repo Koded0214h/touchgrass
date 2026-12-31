@@ -124,7 +124,6 @@ export const timer = {
   resume: () => timerStore.set(T.resume(timerStore.get(), Date.now())),
   reset: () => timerStore.set(idle),
   settle: () => timerStore.set(settle(timerStore.get(), Date.now())),
-  progress: () => T.progress(timerStore.get(), Date.now()),
 };
 export const useTimer = () => useSyncExternalStore(timerStore.subscribe, timerStore.get, () => idle);
 

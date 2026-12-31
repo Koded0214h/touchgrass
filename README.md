@@ -2,6 +2,12 @@
 
 **Your AI needs a break. So do you.** Four little worlds to wait in while your tokens reset. [touchgrass.dev](https://touchgrass.dev)
 
+## The sky
+
+The worlds, their games and the arena keep the visitor's own time: sunrise, golden hour, dusk, then stars and the moon in its real phase. It's all worked out from their clock in `src/scenes/sky.ts`, with no location asked for, so the sun rises at 6:30 and sets at 18:30 everywhere.
+
+To see another time, add `?hour=22` to a world's address.
+
 ## The arena
 
 `/arena` is the Grass Cup: eight parody AIs, knockout rounds, and you throwing sheep from the sidelines. The countryside hosts the quarter-final, the pixel or storybook world the semi-final, and the dream world the final. It all runs in the browser, and no AI is called.
@@ -24,7 +30,7 @@ Each world has a mini game in `src/games/`, started from the yellow button: Yeet
 npm install
 npm run dev        # http://localhost:3000
 npm run build && npm start
-npm test           # break timer
+npm test           # timer, sky and arena
 npm run lint && npm run typecheck
 ```
 

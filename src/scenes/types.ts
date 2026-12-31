@@ -1,3 +1,5 @@
+import type { Sky } from "./sky";
+
 /** Something in a world that reacts when you touch it. */
 export interface Spot {
   id: string;
@@ -24,9 +26,9 @@ export interface Scene {
   resize(w: number, h: number, dpr: number): void;
   /**
    * Advance and draw. `t` is seconds of scene time, `dt` the step (0 when motion
-   * is paused), `light` is 0 at the start of a break and 1 at golden hour.
+   * is paused), `sky` is what's overhead right now.
    */
-  frame(t: number, dt: number, light: number): void;
+  frame(t: number, dt: number, sky: Sky): void;
   /** Pointer position in CSS pixels, or null when it leaves. */
   pointer(p: { x: number; y: number } | null): void;
   spots(): Spot[];

@@ -152,7 +152,7 @@ export const createWhaleRide: GameFactory = (env) => {
     dist += speed * dt;
     kit.run.value = dist;
     kit.time.value = t;
-    kit.setLight(clamp(Math.sin(clock / 28 - 0.6) * 0.75 + 0.42));
+    kit.setLight(env.sky());
     safe = Math.max(0, safe - dt); roll = Math.max(0, roll - dt); cool = Math.max(0, cool - dt);
     shake *= Math.pow(0.015, dt);
 

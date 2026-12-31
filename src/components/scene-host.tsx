@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { ambience } from "@/audio/ambience";
 import { density, easeOff } from "@/lib/resolution";
-import { timer, useStill } from "@/lib/store";
+import { useStill } from "@/lib/store";
 import type { Game, GameEnv, GameFactory } from "@/games/types";
+import { type Sky, skyNow } from "@/scenes/sky";
 import type { Scene, SceneFactory, Spot } from "@/scenes/types";
 import { murmur } from "./murmurs";
 import { useArrive } from "./travel";
@@ -45,6 +46,8 @@ export function SceneHost({ load, poster, alt, layered, crisp, onFail, game, chi
   const made = useRef<Game | null>(null);
   const gameRef = useRef(game);
   const failRef = useRef(onFail);
+  const sky = useRef<Sky | null>(null);
+  const [dark, setDark] = useState(false);
   const box = useRef({ w: 0, h: 0, cap: 1 });
   const focused = useRef<{ kind: string; el: HTMLElement } | null>(null);
 
@@ -72,6 +75,7 @@ export function SceneHost({ load, poster, alt, layered, crisp, onFail, game, chi
       made.current ??= make({
         canvas: main.current!,
         scene: scene.current,
+        sky: () => sky.current!,
         best: () => gameRef.current!.on.best(),
         score: on("score"), stat: on("stat"), begun: on("begun"), over: on("over"),
         say: (text, x, y) => murmur.shout(text, x, y),
@@ -112,7 +116,8 @@ export function SceneHost({ load, poster, alt, layered, crisp, onFail, game, chi
     let w = 0, h = 0;
     let time = STILL_AT;
     let prev = 0;
-    let light = timer.progress();
+    let looked = 0;
+    sky.current = skyNow();
     let cap = 1;
     let spent = 0, frames = 0;
     let s: Scene | null = null;
@@ -134,7 +139,7 @@ export function SceneHost({ load, poster, alt, layered, crisp, onFail, game, chi
       s.resize(w, h, cap);
       box.current = { w, h, cap };
       made.current?.resize(w, h, cap);
-      if (stillRef.current) s.frame(time, 0, light);
+      if (stillRef.current) s.frame(time, 0, sky.current!);
     };
 
     const fail = (e: unknown) => {
@@ -159,10 +164,13 @@ export function SceneHost({ load, poster, alt, layered, crisp, onFail, game, chi
       if (stillRef.current && !g) return;
       const dt = Math.min(gap / 1000, 0.05);
       time += dt;
-      light += (timer.progress() - light) * Math.min(1, dt * 0.6);
+      if (now - looked > 1000) {
+        looked = now;
+        sky.current = skyNow();
+      }
       try {
         if (g) g.frame(time, dt);
-        else s.frame(time, dt, light);
+        else s.frame(time, dt, sky.current!);
       } catch (e) {
         return fail(e);
       }
@@ -222,7 +230,7 @@ export function SceneHost({ load, poster, alt, layered, crisp, onFail, game, chi
       const spot = hit(p, e.pointerType !== "mouse");
       if (spot) s.poke(spot.id, p.x, p.y);
       else s.tap?.(p.x, p.y);
-      if (stillRef.current) s.frame(time, 0, light);
+      if (stillRef.current) s.frame(time, 0, sky.current!);
     };
     const leave = (e: PointerEvent) => {
       if (play.current) {
@@ -248,12 +256,13 @@ export function SceneHost({ load, poster, alt, layered, crisp, onFail, game, chi
           sound: (n) => ambience.effect(n),
         });
         size();
-        s.frame(time, 0, light);
+        s.frame(time, 0, sky.current!);
         const kinds = new Map(s.spots().map((q) => [q.id.split("-")[0], q.label]));
         setActions([...kinds].map(([kind, label]) => ({ kind, label })));
+        setDark(sky.current!.night > 0.5);
         setState("ready");
         arrive();
-        redraw.current = () => s?.frame(time, 0, light);
+        redraw.current = () => s?.frame(time, 0, sky.current!);
 
         let queued = 0;
         const ro = new ResizeObserver(() => {
@@ -262,13 +271,12 @@ export function SceneHost({ load, poster, alt, layered, crisp, onFail, game, chi
           queued = window.setTimeout(size, 120);
         });
         ro.observe(el);
-        // While still, the light may still change as a break goes by.
+        // While still, the sun goes on moving.
         const slowly = setInterval(() => {
-          if (stillRef.current && !play.current && s && Math.abs(timer.progress() - light) > 0.01) {
-            light = timer.progress();
-            s.frame(time, 0, light);
-          }
-        }, 4000);
+          if (!stillRef.current || play.current || !s) return;
+          sky.current = skyNow();
+          s.frame(time, 0, sky.current);
+        }, 60_000);
         el.addEventListener("pointermove", move);
         el.addEventListener("pointerdown", down);
         el.addEventListener("pointerup", leave);
@@ -318,7 +326,7 @@ export function SceneHost({ load, poster, alt, layered, crisp, onFail, game, chi
       <canvas
         ref={main}
         role="img"
-        aria-label={alt}
+        aria-label={dark && !layered ? `${alt} It’s night, with a moon and stars.` : alt}
         className={`absolute inset-0 size-full transition-opacity duration-500 ${state === "ready" ? "opacity-100" : "opacity-0"} ${crisp ? "[image-rendering:pixelated]" : ""}`}
       />
       {children}

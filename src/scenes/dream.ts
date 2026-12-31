@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { type Sky, skyNow } from "./sky";
 import type { Scene, SceneEnv, Spot } from "./types";
 import { TAU, between, clamp, lerp, noise, pick, rng } from "./util";
 
@@ -23,7 +24,7 @@ export const createDream = (env: SceneEnv) => {
   const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 400);
   const r = rng(12);
   const time = { value: 0 };
-  const dusk = { value: 0 };
+  const dusk = { value: 0 }, night = { value: 0 };
   const run = { value: 0 };
   const hand = { value: new THREE.Vector3(0, -99, 0) };
   const haze = { value: new THREE.Color("#ffdcbc") };
@@ -35,21 +36,22 @@ export const createDream = (env: SceneEnv) => {
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(200, 32, 24),
     new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthWrite: false, uniforms: { time, dusk },
+      side: THREE.BackSide, depthWrite: false, uniforms: { time, dusk, night },
       vertexShader: `varying vec3 d; void main(){ d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
       fragmentShader: `${NOISE}
-        uniform float time, dusk; varying vec3 d;
+        uniform float time, dusk, night; varying vec3 d;
         vec3 ramp(float y, vec3 a, vec3 b, vec3 c, vec3 e){ return y < .03 ? mix(a, b, smoothstep(-.07, .03, y)) : y < .19 ? mix(b, c, smoothstep(.03, .19, y)) : mix(c, e, smoothstep(.19, .6, y)); }
         void main(){
           float y = d.y + (vnoise(d.xz * 3. + time * .01) - .5) * .05;
           vec3 day = ramp(y, vec3(1., .863, .737), vec3(.96, .9, .74), vec3(.53, .82, .74), vec3(.13, .47, .5));
           vec3 eve = ramp(y, vec3(.85, .46, .416), vec3(.8, .46, .47), vec3(.33, .35, .52), vec3(.08, .15, .28));
-          vec3 c = mix(day, eve, dusk);
+          vec3 late = ramp(y, vec3(.3, .33, .56), vec3(.2, .25, .5), vec3(.07, .11, .3), vec3(.015, .03, .11));
+          vec3 c = mix(mix(day, eve, dusk), late, night);
           float band = smoothstep(.5, .8, vnoise(vec2(atan(d.z, d.x) * 3. + time * .012, d.y * 11.)));
-          c = mix(c, vec3(1., .93, .84), band * .3 * smoothstep(.02, .16, d.y) * smoothstep(.62, .25, d.y));
+          c = mix(c, mix(vec3(1., .93, .84), vec3(.42, .5, .78), night), band * .3 * smoothstep(.02, .16, d.y) * smoothstep(.62, .25, d.y));
           vec2 g = vec2(atan(d.z, d.x) * 46., asin(d.y) * 46.);
           vec2 q = fract(g) - .5; float s = hash(floor(g));
-          c += step(.955, s) * smoothstep(.1, .0, length(q)) * smoothstep(.2, .6, d.y) * (.35 + dusk) * (.6 + .4 * sin(time * 1.5 + s * 90.));
+          c += step(mix(.955, .9, night), s) * smoothstep(mix(.1, .13, night), .0, length(q)) * smoothstep(mix(.2, .03, night), mix(.6, .16, night), d.y) * (.35 + dusk) * (.6 + .4 * sin(time * 1.5 + s * 90.));
           gl_FragColor = vec4(c, 1.);
         }`,
     }),
@@ -60,7 +62,7 @@ export const createDream = (env: SceneEnv) => {
   const sea = new THREE.Mesh(
     new THREE.PlaneGeometry(240, 240, 150, 150).rotateX(-Math.PI / 2),
     new THREE.ShaderMaterial({
-      uniforms: { time, dusk, haze, run },
+      uniforms: { time, dusk, night, haze, run },
       vertexShader: `${NOISE}
         uniform float time, run; varying float v; varying vec3 p; varying float dist;
         float puff(vec2 q){ float a = 0., s = 1.; for (int i = 0; i < 4; i++){ a += (1. - abs(vnoise(q) * 2. - 1.)) * s; q = q * 2.03 + 7.; s *= .48; } return a; }
@@ -72,13 +74,14 @@ export const createDream = (env: SceneEnv) => {
           vec4 mv = viewMatrix * vec4(p, 1.); dist = -mv.z;
           gl_Position = projectionMatrix * mv;
         }`,
-      fragmentShader: `uniform float dusk; uniform vec3 haze; varying float v; varying vec3 p; varying float dist;
+      fragmentShader: `uniform float dusk, night; uniform vec3 haze; varying float v; varying vec3 p; varying float dist;
         void main(){
           vec3 n = normalize(cross(dFdx(p), dFdy(p)));
           float l = clamp(dot(n, normalize(vec3(-.5, .6, -.4))) * .5 + .5, 0., 1.);
           vec3 day = mix(vec3(.38, .66, .64), vec3(1., .9, .78), smoothstep(.2, .85, v * .6 + l * .4));
           vec3 eve = mix(vec3(.12, .17, .3), vec3(.86, .46, .42), smoothstep(.25, .95, v * .6 + l * .4));
-          vec3 c = mix(day, eve, dusk);
+          vec3 late = mix(vec3(.05, .08, .22), vec3(.46, .54, .82), smoothstep(.25, .95, v * .6 + l * .4));
+          vec3 c = mix(mix(day, eve, dusk), late, night);
           c = mix(c, haze, smoothstep(22., 105., dist));
           gl_FragColor = vec4(c, 1.);
         }`,
@@ -99,22 +102,24 @@ export const createDream = (env: SceneEnv) => {
   const moon = new THREE.Mesh(
     new THREE.SphereGeometry(9, 40, 30),
     new THREE.ShaderMaterial({
-      uniforms: { dusk, phase: { value: 0.75 } },
+      uniforms: { dusk, night, phase: { value: 0.75 } },
       vertexShader: `varying vec3 n; varying vec3 o; void main(){ n = normalize(normalMatrix * normal); o = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
       fragmentShader: `${NOISE}
-        uniform float dusk, phase; varying vec3 n; varying vec3 o;
+        uniform float dusk, night, phase; varying vec3 n; varying vec3 o;
         void main(){
           float s = smoothstep(-.15, .35, dot(n, normalize(vec3(cos(phase) * -1., .35, sin(phase)))));
           float m = smoothstep(.4, .75, vnoise(o.xy * .33 + 4.) * .65 + vnoise(o.xy * .8 + 9.) * .35) * .7;
           vec3 lit = mix(vec3(1., .97, .86), vec3(.8, .84, .74), m);
-          vec3 dark = mix(vec3(.52, .77, .68), vec3(.17, .23, .36), dusk);
+          vec3 dark = mix(vec3(.52, .77, .68), vec3(.17, .23, .36), dusk); dark = mix(dark, vec3(.1, .14, .3), night);
           gl_FragColor = vec4(mix(dark, lit, s), 1.);
         }`,
     }),
   );
   scene.add(moon);
   const phase = (moon.material as THREE.ShaderMaterial).uniforms.phase;
-  let phaseTo = 0.75;
+  // Tonight's moon, until somebody turns it.
+  let phaseTo = Math.PI * (1.5 - 2 * skyNow().phase);
+  phase.value = phaseTo;
 
   // Islands
   const rough = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true, ...o });
@@ -171,7 +176,7 @@ export const createDream = (env: SceneEnv) => {
   blade.setAttribute("position", new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, -0.36, 0.5, 0, 0.36, 0.5, 0, 0, 1, 0], 3));
   blade.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4]);
   const grassMat = new THREE.ShaderMaterial({
-    side: THREE.DoubleSide, uniforms: { time, dusk, hand, haze },
+    side: THREE.DoubleSide, uniforms: { time, dusk, night, hand, haze },
     vertexShader: `${NOISE}
       uniform float time; uniform vec3 hand; varying float k; varying float tone; varying float dist;
       void main(){
@@ -189,12 +194,12 @@ export const createDream = (env: SceneEnv) => {
         vec4 mv = viewMatrix * p; dist = -mv.z;
         gl_Position = projectionMatrix * mv;
       }`,
-    fragmentShader: `uniform float dusk; uniform vec3 haze; varying float k; varying float tone; varying float dist;
+    fragmentShader: `uniform float dusk, night; uniform vec3 haze; varying float k; varying float tone; varying float dist;
       void main(){
         vec3 a = mix(vec3(.1, .36, .27), vec3(.15, .42, .28), tone);
         vec3 b = mix(vec3(.5, .8, .42), vec3(.82, .93, .55), tone);
         vec3 c = mix(a, b, k);
-        c = mix(c, c * vec3(.6, .66, .74) + vec3(.2, .06, .05) * k, dusk);
+        c = mix(c, c * vec3(.6, .66, .74) + vec3(.2, .06, .05) * k * (1. - night), dusk); c = mix(c, c * vec3(.5, .66, 1.) + vec3(.02, .04, .1), night);
         gl_FragColor = vec4(mix(c, haze, smoothstep(34., 130., dist)), 1.);
       }`,
   });
@@ -304,13 +309,13 @@ export const createDream = (env: SceneEnv) => {
 
   // Waterfall spilling off the front edge
   const fallMat = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { time, dusk },
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { time, dusk, night },
     vertexShader: `varying vec2 q; uniform float time; void main(){ q = uv; vec3 p = position; p.x += sin(uv.y * 5. + time) * .07 * (1. - uv.y); gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.); }`,
-    fragmentShader: `${NOISE} uniform float time, dusk; varying vec2 q;
+    fragmentShader: `${NOISE} uniform float time, dusk, night; varying vec2 q;
       void main(){
         float s = vnoise(vec2(q.x * 9., q.y * 5. + time * 1.7)) * .6 + vnoise(vec2(q.x * 22., q.y * 9. + time * 2.6)) * .4;
         float e = smoothstep(0., .22, q.x) * smoothstep(1., .78, q.x);
-        vec3 c = mix(mix(vec3(.45, .82, .8), vec3(.4, .45, .7), dusk), vec3(1.), smoothstep(.35, .75, s));
+        vec3 c = mix(mix(vec3(.45, .82, .8), vec3(.4, .45, .7), dusk), vec3(1.), smoothstep(.35, .75, s)); c *= mix(vec3(1.), vec3(.5, .6, .92), night);
         gl_FragColor = vec4(c, e * smoothstep(0., .75, q.y) * (.45 + s * .55));
       }`,
   });
@@ -467,15 +472,20 @@ export const createDream = (env: SceneEnv) => {
     v.project(camera);
     return { x: (v.x * 0.5 + 0.5) * w, y: (-v.y * 0.5 + 0.5) * h, r: (rad / d / Math.tan((camera.fov * Math.PI) / 360)) * h * 0.5, front: v.z < 1 };
   };
-  const dayHaze = new THREE.Color("#ffdcbc"), eveHaze = new THREE.Color("#d9756a");
+  const dayHaze = new THREE.Color("#ffdcbc"), eveHaze = new THREE.Color("#d9756a"), nightHaze = new THREE.Color("#4a5689");
 
-  function setLight(light: number) {
-    dusk.value = light;
-    (scene.fog as THREE.Fog).color.copy(dayHaze).lerp(eveHaze, light);
+  function setLight(s: Pick<Sky, "dusk" | "night">) {
+    dusk.value = s.dusk;
+    night.value = s.night;
+    const three = (a: number, b: number, d: number) => lerp(lerp(a, b, s.dusk), d, s.night);
+    (scene.fog as THREE.Fog).color.copy(dayHaze).lerp(eveHaze, s.dusk).lerp(nightHaze, s.night);
     haze.value.copy((scene.fog as THREE.Fog).color).convertLinearToSRGB();
-    hemi.intensity = lerp(2.1, 1.05, light);
-    key.intensity = lerp(2.6, 1.9, light);
-    key.color.set("#ffe2b8").lerp(v2.set("#ff8a5c"), light);
+    hemi.intensity = three(2.1, 1.05, 0.75);
+    hemi.color.set("#e8fff2").lerp(v2.set("#8fa8ff"), s.night);
+    hemi.groundColor.set("#b58aa0").lerp(v2.set("#3a3f78"), s.night);
+    key.intensity = three(2.6, 1.9, 1.25);
+    key.color.set("#ffe2b8").lerp(v2.set("#ff8a5c"), s.dusk).lerp(v2.set("#b9ccff"), s.night);
+    fill.intensity = three(0.9, 0.9, 0.45);
   }
   function swim(t: number, beat: number) {
     bend.value = beat;
@@ -502,9 +512,10 @@ export const createDream = (env: SceneEnv) => {
       camera.fov = w / h > 1 ? 36 : 44;
       camera.updateProjectionMatrix();
     },
-    frame(t, dt, light) {
+    frame(t, dt, now) {
       time.value = t;
-      setLight(light);
+      setLight(now);
+      const light = Math.min(1, now.dusk * 0.7 + now.night * 0.5);
 
       const tall = w / h < 1;
       look.x += ((mouse ? mouse.x / w - 0.5 : 0) - look.x) * Math.min(1, dt * 1.8);

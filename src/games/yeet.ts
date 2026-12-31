@@ -1,5 +1,6 @@
 import { bird, cumulus, strokes, treeline } from "@/scenes/paint";
-import { type Ctx, TAU, between, clamp, disc, fade, layer, lerp, mix, pick, rng, vgrad } from "@/scenes/util";
+import { behind, darken, heavens, hue } from "@/scenes/sky";
+import { type Ctx, TAU, between, clamp, disc, fade, layer, lerp, pick, rng, vgrad } from "@/scenes/util";
 import { drawRobot } from "./robot";
 import type { GameFactory } from "./types";
 
@@ -233,12 +234,8 @@ export const createYeet: GameFactory = (env) => {
 
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     const high = clamp(cam.y / 2600);
-    c.fillStyle = vgrad(c, 0, h, [[0, mix("#2f86cf", "#10183a", high)], [0.55, mix("#8ccbea", "#34508c", high)], [0.8, mix("#dff3ee", "#9fb8d8", high)]]);
-    c.fillRect(0, 0, w, h);
-    if (high > 0.3) {
-      c.fillStyle = fade("#ffffff", (high - 0.3) * 1.2);
-      for (let i = 0; i < 60; i++) c.fillRect((i * 197.3) % w, (i * 91.7) % (h * 0.8), 2, 2);
-    }
+    c.clearRect(0, 0, w, h);
+    const now = env.sky();
     c.save();
     c.translate(Math.sin(t * 71) * cam.shake * u, Math.cos(t * 83) * cam.shake * u);
     for (const q of clouds) {
@@ -253,7 +250,20 @@ export const createYeet: GameFactory = (env) => {
       for (let x = x0; x < w; x += tile) c.drawImage(s.cv, x, y, tile + 0.6, s.h);
     }
     c.strokeStyle = "#f7fbff"; c.lineWidth = 2;
-    for (let i = 0; i < 4; i++) bird(c, ((i * 330 - cam.x * u * 0.3 + t * 30) % (w + 200) + w + 200) % (w + 200) - 100, h * 0.3 + i * 24 + cam.y * u * 0.3, 9, Math.sin(t * 7 + i));
+    if (now.night < 0.5) for (let i = 0; i < 4; i++) bird(c, ((i * 330 - cam.x * u * 0.3 + t * 30) % (w + 200) + w + 200) % (w + 200) - 100, h * 0.3 + i * 24 + cam.y * u * 0.3, 9, Math.sin(t * 7 + i));
+
+    darken(c, w, h, now.night * 0.62);
+    behind(c, () => {
+      // Go high enough and it's night at any time of day.
+      const dark = Math.max(now.night, high);
+      const tone = (a: string, b: string, d: string) => hue(a, b, d, { dusk: now.dusk, night: dark });
+      const drop = cam.y * u * 0.12;
+      c.translate(0, drop);
+      heavens(c, { ...now, night: dark }, t, { w, hz: h * 0.66, r: h * 0.034, from: 0.12, to: 0.88, low: 0.86, high: 0.2, tones: [] });
+      c.translate(0, -drop);
+      c.fillStyle = vgrad(c, 0, h, [[0, tone("#2f86cf", "#5b8cc4", "#0a1233")], [0.55, tone("#8ccbea", "#e9c3b4", "#25386f")], [0.8, tone("#dff3ee", "#ffdf9c", "#6f86b8")]]);
+      c.fillRect(-20, -20, w + 40, h + 40);
+    });
 
     const best = env.best() * METRE;
     if (best > 0) flag(sx(best), sy(0), `Best: ${env.best()} m`, "#ff5a45");

@@ -1,4 +1,5 @@
-import { type P, INK, Pen, cloudCel, fox, mushroom, sunFace } from "@/scenes/storybook";
+import { type Sky, behind, darken, hue, moonPhase, place } from "@/scenes/sky";
+import { type P, INK, Pen, STORY_SKY, cloudCel, fox, moonFace, mushroom, sunFace } from "@/scenes/storybook";
 import { type Ctx, TAU, between, clamp, disc, fade, layer, mix, pick, rng } from "@/scenes/util";
 import type { GameFactory } from "./types";
 
@@ -65,6 +66,7 @@ export const createStack: GameFactory = (env) => {
       foxUp: cel(220, 190, 112, 182, u * 0.52, (p) => fox(p, true)),
       cloud: cel(212, 96, 106, 84, u, (p) => cloudCel(p, false)),
       sun: cel(124, 124, 62, 62, u * 1.3, (p) => sunFace(p, true)),
+      moon: cel(124, 124, 62, 62, u * 1.3, (p) => moonFace(p, true, clamp(moonPhase(new Date()), 0.1, 0.9))),
       house: cel(210, 216, 105, 202, u * 0.8, (p) => mushroom(p, "#cf6a55", false)),
     };
   }
@@ -160,22 +162,40 @@ export const createStack: GameFactory = (env) => {
     c.stroke();
   }
 
-  function sky(t: number) {
+  function backdrop(t: number, now: Sky) {
     const f = cam / fh;
     let i = 0;
     while (i < SKY.length - 2 && f > SKY[i + 1][0]) i++;
     const p = clamp((f - SKY[i][0]) / (SKY[i + 1][0] - SKY[i][0]));
-    const g = c.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, mix(SKY[i][1], SKY[i + 1][1], p));
-    g.addColorStop(1, mix(SKY[i][2], SKY[i + 1][2], p));
-    c.fillStyle = g;
-    c.fillRect(0, 0, w, h);
-    const stars = clamp((f - 24) / 14);
+    const path = { w, hz: h * 0.7, from: 0.08, to: 0.92, low: 0.95, high: 0.3 };
+    for (const [id, o, a] of [["moon", now.moon, now.night], ["sun", now.sun, now.sun.up > -0.35 ? 1 : 0]] as const) {
+      const q = place(o, path);
+      if (a > 0) put(id, q.x, q.y + cam * 0.3, 124, 124, 62, 62, u * 1.3, t, Math.sin(t * 0.6) * 0.08, a);
+    }
+    const stars = Math.max(now.night, clamp((f - 24) / 14));
     if (stars > 0) for (let n = 0; n < 70; n++) {
       c.fillStyle = fade("#fdf6e3", stars * (0.5 + 0.5 * Math.sin(t * 2 + n * 3)));
       disc(c, (n * 173.7) % w, ((n * 97.3 + cam * 0.12) % h), 1 + (n % 3) * 0.7);
     }
-    put("sun", w * 0.17, h * 0.2 + cam * 0.3, 124, 124, 62, 62, u * 1.3, t, Math.sin(t * 0.6) * 0.08);
+    // The ground's sky by the clock, giving way to the climb's own.
+    const g = c.createLinearGradient(0, 0, 0, h);
+    const own = clamp(f / 30), low = STORY_SKY;
+    for (const [at, k] of [[0, 1], [1, 2]] as const) {
+      const [a, b, d] = low[at * 2];
+      g.addColorStop(at, own < 1 ? hue(a, b, d, now) : mix(SKY[i][k], SKY[i + 1][k], p));
+    }
+    if (own > 0 && own < 1) {
+      const e = c.createLinearGradient(0, 0, 0, h);
+      e.addColorStop(0, mix(SKY[i][1], SKY[i + 1][1], p, own));
+      e.addColorStop(1, mix(SKY[i][2], SKY[i + 1][2], p, own));
+      c.fillStyle = e;
+      c.fillRect(-20, -20, w + 40, h + 40);
+    }
+    c.fillStyle = g;
+    c.fillRect(-20, -20, w + 40, h + 40);
+  }
+  function passing(t: number) {
+    const f = cam / fh;
     // Things you pass on the way up, each fixed at its own height.
     for (let n = 0; n < 16; n++) {
       const y = h * 0.42 - n * 210 * u + cam * 0.62;
@@ -217,7 +237,9 @@ export const createStack: GameFactory = (env) => {
     } else if (over > 0) { over -= dt; if (over <= 0) { over = -1; env.over(top() - 1); } }
 
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    sky(t);
+    const now = env.sky();
+    c.clearRect(0, 0, w, h);
+    passing(t);
     c.save();
     c.translate(Math.sin(t * 80) * shake * u, Math.cos(t * 67) * shake * u * 0.6);
     if (cam < h) {
@@ -235,6 +257,8 @@ export const createStack: GameFactory = (env) => {
       c.stroke();
       for (let i = 0; i < 11; i++) { c.fillStyle = PAINT[(i * 5) % 6]; disc(c, (i * 211.3 + 40) % w, base + 34 * u + ((i * 47) % (h * 0.17)) + cam, 5.5 * u); }
     }
+    darken(c, w, h, now.night * 0.56 * clamp(1 - cam / fh / 30), "#1b2456");
+    behind(c, () => backdrop(t, now));
     const cx = w / 2;
     floors.forEach((f, i) => {
       f.land = Math.max(0, f.land - dt * 4);

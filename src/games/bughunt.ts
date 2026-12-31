@@ -114,7 +114,7 @@ export const createBugHunt: GameFactory = (env) => {
 
   function frame(t: number, dt: number) {
     clock += dt;
-    env.scene.frame(t, dt, clamp(clock / 80));
+    env.scene.frame(t, dt, env.sky());
     W = env.canvas.width; H = env.canvas.height;
     S = (parseFloat(env.canvas.style.width) || w) / W;
     if (over > 0) { over -= dt; if (over <= 0) { over = -1; env.over(score); } }
